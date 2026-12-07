@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use crate::xdr;
+use crate::{strkey::StrkeyRepr, xdr};
 
 /// A claimable balance identifier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,6 +23,12 @@ impl ClaimableBalanceId {
         }
 
         value.parse()
+    }
+}
+
+impl StrkeyRepr for ClaimableBalanceId {
+    fn to_strkey(&self) -> String {
+        ClaimableBalanceId::to_strkey(self)
     }
 }
 

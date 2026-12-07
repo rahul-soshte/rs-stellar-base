@@ -31,6 +31,7 @@ pub mod signer_key;
 pub mod signing;
 pub mod soroban;
 pub mod soroban_data_builder;
+pub mod strkey;
 pub mod transaction;
 /// Builder pattern to construct new transactions
 /// that interact with Stellar environment

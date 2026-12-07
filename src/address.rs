@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use crate::xdr;
+use crate::{strkey::StrkeyRepr, xdr};
 use stellar_strkey::{
     ed25519::{self, MuxedAccount, PublicKey},
     Contract, MuxedContract, Strkey,
@@ -20,6 +20,19 @@ pub enum AddressType {
 pub struct Address {
     address_type: AddressType,
     key: Vec<u8>,
+}
+
+impl Address {
+    /// Returns the canonical SEP-23 address Strkey.
+    pub fn to_strkey(&self) -> String {
+        AddressTrait::to_string(self)
+    }
+}
+
+impl StrkeyRepr for Address {
+    fn to_strkey(&self) -> String {
+        Address::to_strkey(self)
+    }
 }
 
 pub trait AddressTrait {
@@ -75,11 +88,10 @@ pub trait AddressTrait {
     fn to_buffer(&self) -> Vec<u8>;
 }
 
-impl AddressTrait for Address {
-    fn new(address: &str) -> Result<Self, &'static str>
-    where
-        Self: Sized,
-    {
+impl FromStr for Address {
+    type Err = &'static str;
+
+    fn from_str(address: &str) -> Result<Self, Self::Err> {
         let value = match stellar_strkey::Strkey::from_string(address) {
             Ok(Strkey::PublicKeyEd25519(public_key)) => {
                 (AddressType::Account, public_key.0.to_vec())
@@ -106,6 +118,13 @@ impl AddressTrait for Address {
             key: value.1,
         })
     }
+}
+
+impl AddressTrait for Address {
+    fn new(address: &str) -> Result<Self, &'static str> {
+        address.parse()
+    }
+
     fn from_string(address: &str) -> Result<Self, &'static str>
     where
         Self: Sized,

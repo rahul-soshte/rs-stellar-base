@@ -1,4 +1,5 @@
 use crate::asset::AssetBehavior;
+use crate::strkey::StrkeyRepr;
 use crate::xdr;
 use crate::xdr::ReadXdr;
 use std::{error::Error, str::FromStr};
@@ -14,6 +15,12 @@ impl LiquidityPoolId {
     /// Returns the canonical SEP-23 `L…` Strkey.
     pub fn to_strkey(&self) -> String {
         xdr::PoolId::from(self).to_string()
+    }
+}
+
+impl StrkeyRepr for LiquidityPoolId {
+    fn to_strkey(&self) -> String {
+        LiquidityPoolId::to_strkey(self)
     }
 }
 
