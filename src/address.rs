@@ -136,7 +136,8 @@ impl AddressTrait for Address {
     where
         Self: Sized,
     {
-        let acc = Strkey::PublicKeyEd25519(PublicKey::from_payload(buffer).unwrap()).to_string();
+        let public_key = PublicKey::from_payload(buffer).map_err(|_| "Invalid account payload")?;
+        let acc = Strkey::PublicKeyEd25519(public_key).to_string();
         Self::new(&acc)
     }
 
@@ -144,8 +145,9 @@ impl AddressTrait for Address {
     where
         Self: Sized,
     {
-        let acc =
-            Strkey::MuxedAccountEd25519(MuxedAccount::from_payload(buffer).unwrap()).to_string();
+        let muxed_account =
+            MuxedAccount::from_payload(buffer).map_err(|_| "Invalid muxed account payload")?;
+        let acc = Strkey::MuxedAccountEd25519(muxed_account).to_string();
         Self::new(&acc)
     }
 
@@ -153,12 +155,8 @@ impl AddressTrait for Address {
     where
         Self: Sized,
     {
-        Self::new(
-            &Strkey::Contract(Contract(
-                buffer.try_into().expect("Slice is not 32 bytes long"),
-            ))
-            .to_string(),
-        )
+        let contract_id = buffer.try_into().map_err(|_| "Invalid contract payload")?;
+        Self::new(&Strkey::Contract(Contract(contract_id)).to_string())
     }
 
     fn muxed_contract(buffer: &[u8]) -> Result<Self, &'static str> {
@@ -351,8 +349,17 @@ mod tests {
     }
 
     #[test]
-    fn test_muxed_contract_invalid_buffer() {
-        assert!(Address::muxed_contract(&[0; 39]).is_err());
+    fn test_address_constructors_reject_invalid_payload_lengths() {
+        for size in [0, 31, 33] {
+            let payload = vec![0; size];
+            assert!(Address::account(&payload).is_err());
+            assert!(Address::contract(&payload).is_err());
+        }
+        for size in [0, 39, 41] {
+            let payload = vec![0; size];
+            assert!(Address::muxed_account(&payload).is_err());
+            assert!(Address::muxed_contract(&payload).is_err());
+        }
     }
 
     #[test]

@@ -112,7 +112,7 @@ impl LiquidityPoolIdBehavior for LiquidityPoolId {
         match tl_asset_xdr {
             xdr::TrustLineAsset::PoolShare(id) => Ok(id.into()),
 
-            _ => panic!("Invalid type"),
+            _ => Err("Expected a pool-share trustline asset"),
         }
     }
 
@@ -215,29 +215,29 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "Invalid type")]
     fn test_invalid_asset_type() {
         let xdr = xdr::TrustLineAsset::Native;
-        LiquidityPoolId::from_operation(xdr);
+        assert_eq!(
+            LiquidityPoolId::from_operation(xdr),
+            Err("Expected a pool-share trustline asset")
+        );
     }
 
     #[test]
-    #[should_panic(expected = "Invalid type")]
     fn test_invalid_asset_type_credit_alphanum4() {
         let issuer = "GCEZWKCA5VLDNRLN3RPRJMRZOX3Z6G5CHCGSNFHEYVXM3XOJMDS674JZ";
         let asset = Asset::new("KHL", Some(issuer)).unwrap();
         let asset_xdr = asset.to_trust_line_xdr_object();
-        LiquidityPoolId::from_operation(asset_xdr);
+        assert!(LiquidityPoolId::from_operation(asset_xdr).is_err());
     }
 
     #[test]
-    #[should_panic(expected = "Invalid type")]
     fn test_invalid_asset_type_credit_alphanum12() {
         let issuer = "GCEZWKCA5VLDNRLN3RPRJMRZOX3Z6G5CHCGSNFHEYVXM3XOJMDS674JZ";
         let asset_code = "KHLTOKEN";
         let asset = Asset::new(asset_code, Some(issuer)).unwrap();
         let asset_xdr = asset.to_trust_line_xdr_object();
-        LiquidityPoolId::from_operation(asset_xdr);
+        assert!(LiquidityPoolId::from_operation(asset_xdr).is_err());
     }
 
     #[test]

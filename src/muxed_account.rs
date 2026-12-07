@@ -1,10 +1,11 @@
-use crate::xdr;
 use crate::{
     account::{Account, AccountBehavior},
-    utils::decode_encode_muxed_account::{encode_muxed_account, encode_muxed_account_to_address},
+    xdr,
 };
 use std::{cell::RefCell, rc::Rc};
 use stellar_strkey::ed25519::PublicKey;
+
+const INVALID_MUXED_ID: &str = "id should be a string representing a number (uint64)";
 
 pub struct MuxedAccount {
     account: Rc<RefCell<Account>>,
@@ -41,22 +42,19 @@ impl MuxedAccountBehavior for MuxedAccount {
         base_account: Rc<RefCell<Account>>,
         id: &str,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let account_id = base_account.borrow().account_id().to_owned();
-
-        let key = PublicKey::from_string(&account_id);
-
-        if key.is_err() {
-            return Err("accountId is invalid".into());
-        }
-
-        let muxed_xdr = encode_muxed_account(&account_id, id);
-        let m_address = encode_muxed_account_to_address(&muxed_xdr);
+        let account_id = base_account.borrow().account_id();
+        let key = PublicKey::from_string(&account_id).map_err(|_| "accountId is invalid")?;
+        let muxed_id = id.parse::<u64>().map_err(|_| INVALID_MUXED_ID)?;
+        let muxed_xdr = xdr::MuxedAccount::MuxedEd25519(xdr::MuxedAccountMed25519 {
+            id: muxed_id,
+            ed25519: xdr::Uint256(key.0),
+        });
 
         Ok(Self {
             account: base_account,
             id: id.to_string(),
+            m_address: muxed_xdr.to_string(),
             muxed_xdr,
-            m_address,
         })
     }
 
@@ -80,8 +78,9 @@ impl MuxedAccountBehavior for MuxedAccount {
 
     fn set_id(&mut self, id: &str) -> Result<(), Box<dyn std::error::Error>> {
         if !id.chars().all(|c| c.is_ascii_digit()) {
-            return Err("id should be a string representing a number (uint64)".into());
+            return Err(INVALID_MUXED_ID.into());
         }
+        let muxed_id = id.parse::<u64>().map_err(|_| INVALID_MUXED_ID)?;
 
         let val = match &self.muxed_xdr {
             xdr::MuxedAccount::MuxedEd25519(x) => x,
@@ -89,12 +88,11 @@ impl MuxedAccountBehavior for MuxedAccount {
         };
 
         let muxed_xdr = xdr::MuxedAccount::MuxedEd25519(xdr::MuxedAccountMed25519 {
-            id: id.parse::<u64>().unwrap(),
+            id: muxed_id,
             ed25519: val.ed25519.clone(),
         });
+        self.m_address = muxed_xdr.to_string();
         self.muxed_xdr = muxed_xdr;
-
-        self.m_address = encode_muxed_account_to_address(&self.muxed_xdr); // Replace with your actual encoding function
         self.id = id.to_string();
 
         Ok(())
@@ -263,6 +261,28 @@ mod tests {
         assert_eq!(mux1.account_id(), mpubkey_zero);
         assert_eq!(mux1.base_account().borrow().account_id(), pubkey);
         assert_eq!(mux1.sequence_number(), "123");
+    }
+
+    #[test]
+    fn invalid_muxed_ids_return_errors_without_changing_the_account() {
+        let account = "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ";
+        let base = Rc::new(RefCell::new(Account::new(account, "123").unwrap()));
+        let mut muxed = MuxedAccount::new(Rc::clone(&base), "+7").unwrap();
+        let original_address = muxed.account_id().to_owned();
+        let original_xdr = muxed.to_xdr_object().clone();
+
+        for id in ["", "-1", "18446744073709551616"] {
+            assert!(MuxedAccount::new(Rc::clone(&base), id).is_err());
+            assert!(muxed.set_id(id).is_err());
+        }
+        assert!(muxed.set_id("+8").is_err());
+        assert_eq!(muxed.id(), "+7");
+        assert_eq!(muxed.account_id(), original_address);
+        assert_eq!(muxed.to_xdr_object(), &original_xdr);
+        assert_eq!(muxed.sequence_number(), "123");
+
+        muxed.set_id("18446744073709551615").unwrap();
+        assert_eq!(muxed.id(), u64::MAX.to_string());
     }
 
     #[test]

@@ -196,11 +196,8 @@ impl KeypairBehavior for Keypair {
                 secret_key: Some(secret_key),
             })
         } else {
-            Ok(Self {
-                secret_seed: None,
-                public_key: public_key.unwrap().to_vec(),
-                secret_key: None,
-            })
+            let public_key = public_key.ok_or("A public key or secret key is required")?;
+            Self::new_from_public_key(public_key.to_vec())
         }
     }
 
@@ -436,6 +433,14 @@ mod tests {
     use sha2::digest::crypto_common::Key;
 
     use super::*;
+
+    #[test]
+    fn test_keypair_constructor_requires_a_key() {
+        assert_eq!(
+            Keypair::new(None, None).unwrap_err().to_string(),
+            "A public key or secret key is required"
+        );
+    }
 
     #[test]
     fn keypair_constructor_fails_when_secret_key_does_not_match_public_key() {
