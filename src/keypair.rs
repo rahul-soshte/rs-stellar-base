@@ -10,7 +10,7 @@ use crate::xdr::WriteXdr;
 use hex::FromHex;
 use rand_core::TryRngCore;
 use rand_core::{OsRng, RngCore};
-use sha2::Sha512;
+use sha2::{Digest, Sha256};
 use std::str;
 use std::{error::Error, str::FromStr};
 use stellar_strkey::{
@@ -24,10 +24,10 @@ pub const SEP53_MESSAGE_PREFIX: &str = "Stellar Signed Message:\n";
 
 /// Computes the SEP-53 message hash: `SHA-256("Stellar Signed Message:\n" + message)`.
 fn sep53_message_hash(message: &[u8]) -> [u8; 32] {
-    let mut payload = Vec::with_capacity(SEP53_MESSAGE_PREFIX.len() + message.len());
-    payload.extend_from_slice(SEP53_MESSAGE_PREFIX.as_bytes());
-    payload.extend_from_slice(message);
-    Sha256Hasher::hash(payload)
+    let mut hasher = Sha256::new();
+    hasher.update(SEP53_MESSAGE_PREFIX.as_bytes());
+    hasher.update(message);
+    hasher.finalize().into()
 }
 
 #[derive(Debug, Clone)]
@@ -129,7 +129,11 @@ pub trait KeypairBehavior {
     /// The message is prefixed with `"Stellar Signed Message:\n"`, hashed with
     /// SHA-256, and the hash is signed with this keypair's ed25519 secret key.
     /// A `&str` / `String` is signed as its UTF-8 bytes; a byte slice is signed
-    /// as-is. Returns the 64-byte signature.
+    /// as-is. Returns the raw 64-byte signature. Use an agreed encoding such
+    /// as Base64 if you need to send it as text.
+    ///
+    /// When signing on a user's behalf, display or otherwise confirm the
+    /// exact message before calling this method.
     ///
     /// Fails if this keypair has no secret key.
     ///
@@ -152,12 +156,19 @@ pub trait KeypairBehavior {
     /// Verifies a [SEP-53](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0053.md)
     /// signed message against this keypair's public key.
     ///
-    /// `message` must be the original message without the prefix. Returns
-    /// `false` for any invalid signature, including one that is not 64 bytes.
+    /// `message` must be the original message without the prefix, and
+    /// `signature` must be the decoded bytes. Returns `false` for invalid
+    /// signatures, including those that are not 64 bytes.
+    ///
+    /// This verifies a signature only. The caller must enforce any challenge
+    /// expiry and single-use rules.
     fn verify_message<M: AsRef<[u8]>>(&self, message: M, signature: &[u8]) -> bool
     where
         Self: Sized,
     {
+        if signature.len() != 64 {
+            return false;
+        }
         self.verify(&sep53_message_hash(message.as_ref()), signature)
     }
 }
