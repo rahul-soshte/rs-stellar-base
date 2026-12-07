@@ -560,7 +560,8 @@ mod tests {
         ]
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_sign_message_matches_spec() {
         let kp = Keypair::from_secret(SEP53_SEED).unwrap();
         assert_eq!(kp.public_key(), SEP53_ADDRESS);
@@ -569,7 +570,8 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_verify_message_matches_spec() {
         let verifier = Keypair::from_public_key(SEP53_ADDRESS).unwrap();
         for (message, signature) in sep53_cases() {
@@ -577,7 +579,8 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_str_and_bytes_are_equivalent() {
         let kp = Keypair::from_secret(SEP53_SEED).unwrap();
         let from_str = kp.sign_message("こんにちは、世界！").unwrap();
@@ -587,7 +590,8 @@ mod tests {
         assert_eq!(from_string, from_bytes);
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_round_trip_random_keypair() {
         let kp = Keypair::random().unwrap();
         let signature = kp.sign_message(b"\x00\xff binary \x01").unwrap();
@@ -595,7 +599,8 @@ mod tests {
         assert!(kp.verify_message(b"\x00\xff binary \x01", &signature));
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_signature_is_not_raw_message_signature() {
         // The prefix must be applied: a plain ed25519 signature over the message
         // is not a valid SEP-53 signature, and vice versa.
@@ -606,7 +611,8 @@ mod tests {
         assert!(!kp.verify(b"Hello, World!", &sep53));
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_verify_message_rejects_invalid() {
         let verifier = Keypair::from_public_key(SEP53_ADDRESS).unwrap();
         let (message, signature) = sep53_cases().remove(0);
@@ -631,7 +637,16 @@ mod tests {
         assert!(!verifier.verify_message(&message, &too_long));
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+    fn test_sep53_verify_message_rejects_weak_key() {
+        let verifier = Keypair::new_from_public_key(vec![0; 32]).unwrap();
+        let (message, signature) = sep53_cases().remove(0);
+        assert!(!verifier.verify_message(&message, &signature));
+    }
+
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_sign_message_requires_secret_key() {
         let verifier = Keypair::from_public_key(SEP53_ADDRESS).unwrap();
         let err = verifier.sign_message("Hello, World!").unwrap_err();

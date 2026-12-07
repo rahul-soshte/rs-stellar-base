@@ -193,6 +193,15 @@ this key alone.
 cargo test
 ```
 
+To run the same SEP-53 tests on WebAssembly, install `wasm32-unknown-unknown`
+and use Node.js with a `wasm-bindgen-test-runner` matching the `wasm-bindgen`
+version resolved by Cargo:
+
+```bash
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
+  cargo test --lib --target wasm32-unknown-unknown sep53
+```
+
 ## Coding Best Practices Used
 
 1. All Rust code is linted with Clippy with the command `cargo clippy`. If preferred to ignore its advice, do so explicitly:

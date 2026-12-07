@@ -48,6 +48,9 @@ getrandom = { version = "0.3.3", features = [
 [dev-dependencies]
 hex-literal = "1.0.0"
 
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dev-dependencies]
+wasm-bindgen-test = "0.3.80"
+
 [features]
 default = []
 # CAP-0083 types are ungated in Protocol 30 XDR (always available); this
