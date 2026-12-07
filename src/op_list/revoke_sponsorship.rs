@@ -1,7 +1,5 @@
 use std::str::FromStr;
 
-use stellar_strkey::Strkey;
-
 use crate::{
     asset::{Asset, AssetBehavior},
     claimable_balance_id::ClaimableBalanceId,
@@ -13,7 +11,7 @@ impl Operation {
     /// Revoke sponsorship for the `signer` on the `account`
     ///
     /// The `signer` is the Strkey representation of:
-    /// - An Ed25529 public key
+    /// - An Ed25519 public key
     /// - An Ed25519SignedPayload
     /// - A PreAuthTx
     /// - A HashX
@@ -26,27 +24,8 @@ impl Operation {
     ) -> Result<xdr::Operation, operation::Error> {
         let account_id = xdr::AccountId::from_str(account)
             .map_err(|_| operation::Error::InvalidField("account".into()))?;
-        let signer_key = match Strkey::from_string(signer)
-            .map_err(|_| operation::Error::InvalidField("signer".into()))?
-        {
-            Strkey::PublicKeyEd25519(stellar_strkey::ed25519::PublicKey(key)) => {
-                xdr::SignerKey::Ed25519(xdr::Uint256(key))
-            }
-            Strkey::PreAuthTx(stellar_strkey::PreAuthTx(key)) => {
-                xdr::SignerKey::PreAuthTx(xdr::Uint256(key))
-            }
-            Strkey::HashX(stellar_strkey::HashX(key)) => xdr::SignerKey::HashX(xdr::Uint256(key)),
-            Strkey::SignedPayloadEd25519(signer) => {
-                xdr::SignerKey::Ed25519SignedPayload(xdr::SignerKeyEd25519SignedPayload {
-                    ed25519: xdr::Uint256(*signer.ed25519()),
-                    payload: signer
-                        .payload()
-                        .try_into()
-                        .map_err(|_| operation::Error::InvalidField("signer".into()))?,
-                })
-            }
-            _ => return Err(operation::Error::InvalidField("signer".into())),
-        };
+        let signer_key = xdr::SignerKey::from_str(signer)
+            .map_err(|_| operation::Error::InvalidField("signer".into()))?;
 
         let body = xdr::OperationBody::RevokeSponsorship(xdr::RevokeSponsorshipOp::Signer(
             xdr::RevokeSponsorshipOpSigner {
@@ -179,9 +158,24 @@ mod tests {
         hashing::{self, HashingBehavior},
         keypair::{Keypair, KeypairBehavior},
         liquidity_pool_asset::{LiquidityPoolAsset, LiquidityPoolAssetBehavior},
-        operation::Operation,
+        operation::{Error, Operation},
         xdr,
     };
+
+    #[test]
+    fn test_revoke_signer_rejects_invalid_strkeys() {
+        let account = "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ";
+        let signers = [
+            "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGY", // Bad checksum
+            "CA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJUWDA", // Contract
+        ];
+        for signer in signers {
+            assert_eq!(
+                Operation::new().revoke_signer_sponsorship(account, signer),
+                Err(Error::InvalidField("signer".into()))
+            );
+        }
+    }
 
     #[test]
     fn test_revoke_signer_public_key() {

@@ -8,14 +8,16 @@ use stellar_strkey::{
     HashX, PreAuthTx,
 };
 
+#[deprecated(note = "Parse with `str::parse::<xdr::SignerKey>()` and format with `to_string()`.")]
 pub struct SignerKey;
 
-// Define a trait for SignerKey behavior
+#[deprecated(note = "Parse with `str::parse::<xdr::SignerKey>()` and format with `to_string()`.")]
 pub trait SignerKeyBehavior {
     fn decode_address(address: &str) -> XDRSignerKey;
     fn encode_signer_key(signer_key: &XDRSignerKey) -> String;
 }
 
+#[allow(deprecated)]
 impl SignerKeyBehavior for SignerKey {
     fn decode_address(address: &str) -> XDRSignerKey {
         let val = stellar_strkey::Strkey::from_string(address);
@@ -77,6 +79,8 @@ fn assert_panic<F: FnOnce(), S: AsRef<str>>(f: F, expected_msg: S) {
     }
 }
 
+#[cfg(test)]
+#[allow(deprecated)]
 mod tests {
     use crate::xdr::{ReadXdr, WriteXdr};
 
