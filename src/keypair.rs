@@ -12,7 +12,7 @@ use rand_core::TryRngCore;
 use rand_core::{OsRng, RngCore};
 use sha2::Sha512;
 use std::str;
-use std::{error::Error, str::FromStr};
+use std::{error::Error, fmt, str::FromStr};
 use stellar_strkey::{
     ed25519::{PrivateKey, PublicKey},
     Strkey,
@@ -30,11 +30,20 @@ fn sep53_message_hash(message: &[u8]) -> [u8; 32] {
     Sha256Hasher::hash(payload)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Keypair {
     public_key: Vec<u8>,
     secret_key: Option<Vec<u8>>,
     secret_seed: Option<Vec<u8>>,
+}
+
+impl fmt::Debug for Keypair {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Keypair")
+            .field("public_key", &self.public_key())
+            .field("can_sign", &self.can_sign())
+            .finish()
+    }
 }
 
 pub trait KeypairBehavior {
@@ -451,6 +460,22 @@ mod tests {
         let keypair = Keypair::from_secret(secret).unwrap();
         assert_eq!(keypair.public_key().as_str(), expected_public_key);
         assert_eq!(keypair.secret_key().unwrap().as_str(), secret);
+    }
+
+    #[test]
+    fn debug_omits_secret_material() {
+        let signer = Keypair::from_raw_ed25519_seed(&[1; 32]).unwrap();
+        let public_key = signer.public_key();
+        let public_only = Keypair::from_public_key(&public_key).unwrap();
+
+        assert_eq!(
+            format!("{signer:?}"),
+            format!("Keypair {{ public_key: {public_key:?}, can_sign: true }}")
+        );
+        assert_eq!(
+            format!("{public_only:?}"),
+            format!("Keypair {{ public_key: {public_key:?}, can_sign: false }}")
+        );
     }
 
     #[test]
