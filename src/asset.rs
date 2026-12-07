@@ -6,10 +6,6 @@ use std::{
 use crate::claimant::ClaimantBehavior;
 use crate::keypair::Keypair;
 use crate::xdr;
-use stellar_strkey::{
-    ed25519,
-    Strkey::{self, PublicKeyEd25519},
-};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asset {
@@ -77,9 +73,8 @@ impl AssetBehavior for Asset {
         }
 
         if let Some(issuer) = issuer {
-            if Strkey::from_str(issuer).is_err() {
-                return Err("Not a valid ed25519 public key".to_string());
-            }
+            xdr::AccountId::from_str(issuer)
+                .map_err(|_| "Not a valid ed25519 public key".to_string())?;
         }
 
         let code = if code.to_lowercase() == "xlm" {
@@ -368,6 +363,20 @@ mod tests {
         let issuer = "GCEZWKCA5VLDNRLN3RPRJMRZOX3Z6G5CHCGSNFHEYVXM3XOJMDS674JZ";
         let asset = Asset::new("USD", Some(issuer)).unwrap();
         assert_eq!(asset.get_issuer(), Some(issuer.to_string()));
+    }
+
+    #[test]
+    fn test_rejects_non_account_strkeys_as_issuers() {
+        let issuers = [
+            "MA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVAAAAAAAAAAAAAJLK",
+            "CA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJUWDA",
+        ];
+        for issuer in issuers {
+            assert_eq!(
+                Asset::new("USD", Some(issuer)).unwrap_err(),
+                "Not a valid ed25519 public key"
+            );
+        }
     }
 
     #[test]
