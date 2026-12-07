@@ -2,7 +2,7 @@
 name = "stellar-baselib"
 version = "0.8.0"
 edition = "2021"
-rust-version = "1.87.0"
+rust-version = "1.93"
 description = "A low level Rust library that offers a comprehensive set of functions for reading, writing, hashing, and signing primitive XDR constructs utilized in the Stellar network"
 license = "Apache-2.0"
 readme = "README.md"
@@ -35,7 +35,12 @@ libsodium-sys-stable = "1.22.3"
 libc = "0.2.175"
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-nacl = "0.5.3"
+# Require the patched version even when downstream users resolve without our lockfile.
+curve25519-dalek = { version = "5.1.0", default-features = false }
+ed25519-dalek = { version = "3.0.0", default-features = false, features = [
+  "fast",
+  "zeroize",
+] }
 getrandom = { version = "0.3.3", features = [
   "wasm_js",
 ], default-features = false }
