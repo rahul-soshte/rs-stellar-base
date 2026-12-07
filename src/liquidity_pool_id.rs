@@ -5,11 +5,68 @@ use std::{error::Error, str::FromStr};
 
 #[derive(Debug, PartialEq)]
 pub struct LiquidityPoolId {
+    hash: [u8; 32],
+    // Keep the original hex spelling for the legacy getter and formatter.
     liquidity_pool_id: String,
+}
+
+impl LiquidityPoolId {
+    /// Returns the canonical SEP-23 `L…` Strkey.
+    pub fn to_strkey(&self) -> String {
+        xdr::PoolId::from(self).to_string()
+    }
+}
+
+impl FromStr for LiquidityPoolId {
+    type Err = xdr::Error;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        value.parse::<xdr::PoolId>().map(Self::from)
+    }
+}
+
+impl From<[u8; 32]> for LiquidityPoolId {
+    fn from(hash: [u8; 32]) -> Self {
+        Self {
+            hash,
+            liquidity_pool_id: hex::encode(hash),
+        }
+    }
+}
+
+impl From<xdr::PoolId> for LiquidityPoolId {
+    fn from(xdr::PoolId(xdr::Hash(hash)): xdr::PoolId) -> Self {
+        Self::from(hash)
+    }
+}
+
+impl From<&LiquidityPoolId> for xdr::PoolId {
+    fn from(value: &LiquidityPoolId) -> Self {
+        Self(xdr::Hash(value.hash))
+    }
+}
+
+impl From<LiquidityPoolId> for xdr::PoolId {
+    fn from(value: LiquidityPoolId) -> Self {
+        Self::from(&value)
+    }
+}
+
+impl From<&LiquidityPoolId> for xdr::TrustLineAsset {
+    fn from(value: &LiquidityPoolId) -> Self {
+        Self::PoolShare(value.into())
+    }
+}
+
+impl From<LiquidityPoolId> for xdr::TrustLineAsset {
+    fn from(value: LiquidityPoolId) -> Self {
+        Self::from(&value)
+    }
 }
 
 // Define a trait for LiquidityPoolId behavior
 pub trait LiquidityPoolIdBehavior {
+    /// Parses a pool Strkey or a legacy 32-byte hexadecimal hash.
     fn new(liquidity_pool_id: &str) -> Result<Self, Box<dyn Error>>
     where
         Self: Sized;
@@ -29,23 +86,24 @@ impl LiquidityPoolIdBehavior for LiquidityPoolId {
             return Err("liquidityPoolId cannot be empty".into());
         }
 
-        if liquidity_pool_id.len() != 64
-            || !liquidity_pool_id.chars().all(|c| c.is_ascii_hexdigit())
-        {
-            return Err("Liquidity pool ID is not a valid hash".into());
+        if liquidity_pool_id.starts_with('L') {
+            return liquidity_pool_id
+                .parse()
+                .map_err(|_| "Liquidity pool ID is not a valid hash".into());
         }
 
+        let mut hash = [0; 32];
+        hex::decode_to_slice(liquidity_pool_id, &mut hash)
+            .map_err(|_| "Liquidity pool ID is not a valid hash")?;
         Ok(Self {
+            hash,
             liquidity_pool_id: liquidity_pool_id.to_string(),
         })
     }
 
     fn from_operation(tl_asset_xdr: xdr::TrustLineAsset) -> Result<Self, &'static str> {
         match tl_asset_xdr {
-            xdr::TrustLineAsset::PoolShare(x) => {
-                let liquidity_pool_id = x.0.to_string();
-                Ok(Self { liquidity_pool_id })
-            }
+            xdr::TrustLineAsset::PoolShare(id) => Ok(id.into()),
 
             _ => panic!("Invalid type"),
         }
@@ -56,8 +114,7 @@ impl LiquidityPoolIdBehavior for LiquidityPoolId {
     }
 
     fn to_xdr_object(&self) -> xdr::TrustLineAsset {
-        let val = xdr::Hash::from_str(&self.liquidity_pool_id).unwrap();
-        xdr::TrustLineAsset::PoolShare(xdr::PoolId(val))
+        self.into()
     }
 
     fn get_liquidity_pool_id(&self) -> &str {

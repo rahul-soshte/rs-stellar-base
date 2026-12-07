@@ -1,5 +1,5 @@
 use crate::{
-    liquidity_pool_id::{self, LiquidityPoolId, LiquidityPoolIdBehavior},
+    liquidity_pool_id::{LiquidityPoolId, LiquidityPoolIdBehavior},
     operation::{self, Operation},
     xdr,
 };
@@ -18,6 +18,8 @@ impl Operation {
     /// are determined using the current reserves of the pool. You can use these parameters to
     /// control a percentage of slippage.
     ///
+    /// `pool_id` is an `L…` Strkey or a 32-byte hexadecimal hash.
+    ///
     /// Threshold: Medium
     pub fn liquidity_pool_deposit(
         &self,
@@ -27,11 +29,9 @@ impl Operation {
         min_price: (i32, i32),
         max_price: (i32, i32),
     ) -> Result<xdr::Operation, operation::Error> {
-        //
-        let mut h = [0; 32];
-        hex::decode_to_slice(pool_id, &mut h)
-            .map_err(|_| operation::Error::InvalidField("pool_id".into()))?;
-        let liquidity_pool_id = xdr::PoolId(xdr::Hash(h));
+        let liquidity_pool_id = LiquidityPoolId::new(pool_id)
+            .map_err(|_| operation::Error::InvalidField("pool_id".into()))?
+            .into();
 
         if max_amount_a < 0 {
             return Err(operation::Error::InvalidAmount(max_amount_a));
@@ -73,9 +73,32 @@ mod tests {
     use serde::de::IntoDeserializer;
 
     use crate::{
+        op_list::sep_23_vectors::{HASH_HEX, INVALID_POOL_IDS, POOL},
         operation::{self, Operation},
-        xdr,
+        xdr::{self, WriteXdr},
     };
+
+    #[test]
+    fn pool_strkey_matches_legacy_hex_xdr() {
+        let operation = Operation::new();
+        let deposit = |id: &str| operation.liquidity_pool_deposit(id, 10, 20, (1, 2), (2, 1));
+        let canonical = deposit(POOL).unwrap().to_xdr(xdr::Limits::none()).unwrap();
+
+        for hex in [HASH_HEX, &HASH_HEX.to_ascii_uppercase()] {
+            let legacy = deposit(hex).unwrap().to_xdr(xdr::Limits::none()).unwrap();
+            assert_eq!(canonical, legacy);
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_pool_strkeys() {
+        for id in INVALID_POOL_IDS {
+            assert_eq!(
+                Operation::new().liquidity_pool_deposit(id, 10, 20, (1, 2), (2, 1)),
+                Err(operation::Error::InvalidField("pool_id".into()))
+            );
+        }
+    }
 
     #[test]
     fn test_lp_deposit() {

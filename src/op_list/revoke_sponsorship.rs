@@ -4,6 +4,7 @@ use stellar_strkey::Strkey;
 
 use crate::{
     asset::{Asset, AssetBehavior},
+    claimable_balance_id::ClaimableBalanceId,
     operation::{self, Operation},
     xdr,
 };
@@ -78,6 +79,7 @@ impl Operation {
     /// The `trustline` can be:
     /// - an [Asset]
     /// - a [LiquidityPoolAsset](crate::liquidity_pool_asset::LiquidityPoolAsset)
+    /// - a [LiquidityPoolId](crate::liquidity_pool_id::LiquidityPoolId)
     ///
     /// Threshold: Medium
     pub fn revoke_trustline_sponsorship(
@@ -132,17 +134,18 @@ impl Operation {
         self.revoke_ledger_key_sponsorship(key)
     }
 
-    /// Revoke sponsorship for the claimbable balance `balance_id`
+    /// Revoke sponsorship for the claimable balance identified by the `balance_id` `B…` Strkey.
     ///
     /// Threshold: Medium
     pub fn revoke_claimable_balance_sponsorship(
         &self,
         balance_id: &str,
     ) -> Result<xdr::Operation, operation::Error> {
-        let xdr_balance_id = xdr::ClaimableBalanceId::from_str(balance_id)
+        let balance_id = balance_id
+            .parse::<ClaimableBalanceId>()
             .map_err(|_| operation::Error::InvalidField("balance_id".into()))?;
         let key = xdr::LedgerKey::ClaimableBalance(xdr::LedgerKeyClaimableBalance {
-            balance_id: xdr_balance_id,
+            balance_id: balance_id.into(),
         });
         self.revoke_ledger_key_sponsorship(key)
     }

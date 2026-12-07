@@ -12,6 +12,7 @@ pub mod address;
 pub mod asset;
 /// Helpers for authorizing Soroban entries (CAP-0071, Protocol 27)
 pub mod authorize_entry;
+pub mod claimable_balance_id;
 pub mod claimant;
 /// `Contract` represents a single contract in the Stellar network
 pub mod contract;
