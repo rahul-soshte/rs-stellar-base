@@ -174,11 +174,10 @@ impl AddressTrait for Address {
     where
         Self: Sized,
     {
-        let address_sc_val = match sc_val {
-            xdr::ScVal::Address(sc_address) => sc_address,
-            _ => panic!("Invalid Type"),
-        };
-        Self::from_sc_address(address_sc_val)
+        match sc_val {
+            xdr::ScVal::Address(sc_address) => Self::from_sc_address(sc_address),
+            _ => Err("Expected an address ScVal"),
+        }
     }
 
     fn from_sc_address(sc_address: &xdr::ScAddress) -> Result<Self, &'static str>
@@ -462,6 +461,14 @@ mod tests {
 
         // Check that the toString() matches the original account
         assert_eq!(account.to_string(), ACCOUNT);
+    }
+
+    #[test]
+    fn rejects_non_address_sc_val() {
+        assert_eq!(
+            Address::from_sc_val(&xdr::ScVal::U32(42)),
+            Err("Expected an address ScVal")
+        );
     }
 
     #[test]

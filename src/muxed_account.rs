@@ -1,10 +1,7 @@
 use crate::xdr;
 use crate::{
     account::{Account, AccountBehavior},
-    utils::decode_encode_muxed_account::{
-        decode_address_to_muxed_account, encode_muxed_account, encode_muxed_account_to_address,
-        extract_base_address,
-    },
+    utils::decode_encode_muxed_account::{encode_muxed_account, encode_muxed_account_to_address},
 };
 use std::{cell::RefCell, rc::Rc};
 use stellar_strkey::ed25519::PublicKey;
@@ -67,19 +64,17 @@ impl MuxedAccountBehavior for MuxedAccount {
         m_address: &str,
         sequence_num: &str,
     ) -> Result<Self, Box<dyn std::error::Error>> {
-        let muxed_account = decode_address_to_muxed_account(m_address);
-        let g_address = extract_base_address(m_address)?;
-        let id = muxed_account.id;
-        let mut account = Account::new(&g_address, sequence_num).unwrap();
-        let account_rc = Rc::new(RefCell::new(account));
+        let muxed_account = m_address.parse::<xdr::MuxedAccountMed25519>()?;
+        let g_address = PublicKey(muxed_account.ed25519.0).to_string();
+        let account = Account::new(g_address.as_str(), sequence_num)?;
+        let id = muxed_account.id.to_string();
+        let muxed_xdr = xdr::MuxedAccount::MuxedEd25519(muxed_account);
 
-        let muxed_xdr = encode_muxed_account(&g_address, &id.to_string());
-        let m_address = encode_muxed_account_to_address(&muxed_xdr);
         Ok(Self {
-            account: account_rc,
-            id: id.to_string(),
+            account: Rc::new(RefCell::new(account)),
+            id,
+            m_address: muxed_xdr.to_string(),
             muxed_xdr,
-            m_address,
         })
     }
 
@@ -268,5 +263,21 @@ mod tests {
         assert_eq!(mux1.account_id(), mpubkey_zero);
         assert_eq!(mux1.base_account().borrow().account_id(), pubkey);
         assert_eq!(mux1.sequence_number(), "123");
+    }
+
+    #[test]
+    fn test_from_address_rejects_invalid_address_or_sequence() {
+        let account = "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ";
+        let muxed = "MA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVAAAAAAAAAAAAAJLK";
+        let bad_checksum = "MA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVAAAAAAAAAAAAAJLI";
+
+        assert!(MuxedAccount::from_address(account, "123").is_err());
+        assert!(MuxedAccount::from_address(bad_checksum, "123").is_err());
+        assert!(MuxedAccount::from_address(muxed, "invalid").is_err());
+        assert!(MuxedAccount::from_address(muxed, "9223372036854775808").is_err());
+        assert_eq!(
+            MuxedAccount::from_address(muxed, "123").unwrap().id(),
+            "9223372036854775808"
+        );
     }
 }

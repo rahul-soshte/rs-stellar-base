@@ -240,8 +240,8 @@ impl KeypairBehavior for Keypair {
 
     /// Create Keypair obj from secret key
     fn from_secret(secret: &str) -> Result<Self, Box<dyn Error>> {
-        let raw_secret = PrivateKey::from_str(secret).unwrap().0;
-        Keypair::from_raw_ed25519_seed(&raw_secret)
+        let secret = PrivateKey::from_str(secret)?;
+        Self::from_raw_ed25519_seed(&secret.0)
     }
 
     /// Create Keypair obj from given public key
@@ -479,18 +479,17 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
     fn test_create_keypair_from_invalid_secret() {
         let invalid_secrets = [
             "hel0",
             "SBWUBZ3SIPLLF5CCXLWUB2Z6UBTYAW34KVXOLRQ5HDAZG4ZY7MHNBWJ1",
             "masterpassphrasemasterpassphrase",
             "gsYRSEQhTffqA9opPepAENCr2WG6z5iBHHubxxbRzWaHf8FBWcu",
+            "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
         ];
-        Keypair::from_secret(invalid_secrets[0]).unwrap();
-        Keypair::from_secret(invalid_secrets[1]).unwrap();
-        Keypair::from_secret(invalid_secrets[2]).unwrap();
-        Keypair::from_secret(invalid_secrets[3]).unwrap();
+        for secret in invalid_secrets {
+            assert!(Keypair::from_secret(secret).is_err());
+        }
     }
 
     #[test]
