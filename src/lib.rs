@@ -12,6 +12,7 @@ pub mod address;
 pub mod asset;
 /// Helpers for authorizing Soroban entries (CAP-0071, Protocol 27)
 pub mod authorize_entry;
+pub mod claimable_balance_id;
 pub mod claimant;
 /// `Contract` represents a single contract in the Stellar network
 pub mod contract;
@@ -30,6 +31,7 @@ pub mod signer_key;
 pub mod signing;
 pub mod soroban;
 pub mod soroban_data_builder;
+pub mod strkey;
 pub mod transaction;
 /// Builder pattern to construct new transactions
 /// that interact with Stellar environment

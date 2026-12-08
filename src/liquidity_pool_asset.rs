@@ -1,7 +1,7 @@
 use crate::asset::Asset;
 use crate::asset::AssetBehavior;
 use crate::get_liquidity_pool::LiquidityPool;
-use crate::get_liquidity_pool::LiquidityPoolBehavior;
+use crate::liquidity_pool_id::{LiquidityPoolId, LiquidityPoolIdBehavior};
 use crate::xdr;
 const LIQUIDITY_POOL_FEE_V18: i32 = 30;
 #[derive(Debug)]
@@ -11,26 +11,25 @@ pub struct LiquidityPoolAsset {
     fee: i32,
 }
 
-// TODO: fix that
-impl From<&LiquidityPoolAsset> for xdr::TrustLineAsset {
-    fn from(value: &LiquidityPoolAsset) -> Self {
-        let pool_id = LiquidityPool::get_liquidity_pool_id(
+impl LiquidityPoolAsset {
+    fn pool_id(&self) -> LiquidityPoolId {
+        let hash = LiquidityPool::hash_pool_parameters(
             "constant_product",
-            value.get_liquidity_pool_parameters().clone(),
+            self.get_liquidity_pool_parameters(),
         )
         .unwrap();
-        xdr::TrustLineAsset::PoolShare(xdr::PoolId(xdr::Hash(*pool_id.last_chunk::<32>().unwrap())))
+        hash.into()
     }
 }
-// TODO: fix that
+
+impl From<&LiquidityPoolAsset> for xdr::TrustLineAsset {
+    fn from(value: &LiquidityPoolAsset) -> Self {
+        value.pool_id().into()
+    }
+}
 impl From<LiquidityPoolAsset> for xdr::TrustLineAsset {
     fn from(value: LiquidityPoolAsset) -> Self {
-        let pool_id = LiquidityPool::get_liquidity_pool_id(
-            "constant_product",
-            value.get_liquidity_pool_parameters().clone(),
-        )
-        .unwrap();
-        xdr::TrustLineAsset::PoolShare(xdr::PoolId(xdr::Hash(*pool_id.last_chunk::<32>().unwrap())))
+        Self::from(&value)
     }
 }
 impl From<&LiquidityPoolAsset> for xdr::ChangeTrustAsset {
@@ -122,12 +121,7 @@ impl LiquidityPoolAssetBehavior for LiquidityPoolAsset {
     }
 
     fn to_string(&self) -> String {
-        let pool_id = LiquidityPool::get_liquidity_pool_id(
-            "constant_product",
-            self.get_liquidity_pool_parameters().clone(),
-        )
-        .unwrap();
-        format!("liquidity_pool:{}", hex::encode(pool_id))
+        self.pool_id().to_string()
     }
 }
 

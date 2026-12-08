@@ -12,7 +12,7 @@ use rand_core::TryRngCore;
 use rand_core::{OsRng, RngCore};
 use sha2::Sha512;
 use std::str;
-use std::{error::Error, str::FromStr};
+use std::{error::Error, fmt, str::FromStr};
 use stellar_strkey::{
     ed25519::{PrivateKey, PublicKey},
     Strkey,
@@ -30,11 +30,20 @@ fn sep53_message_hash(message: &[u8]) -> [u8; 32] {
     Sha256Hasher::hash(payload)
 }
 
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Keypair {
     public_key: Vec<u8>,
     secret_key: Option<Vec<u8>>,
     secret_seed: Option<Vec<u8>>,
+}
+
+impl fmt::Debug for Keypair {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Keypair")
+            .field("public_key", &self.public_key())
+            .field("can_sign", &self.can_sign())
+            .finish()
+    }
 }
 
 pub trait KeypairBehavior {
@@ -187,11 +196,8 @@ impl KeypairBehavior for Keypair {
                 secret_key: Some(secret_key),
             })
         } else {
-            Ok(Self {
-                secret_seed: None,
-                public_key: public_key.unwrap().to_vec(),
-                secret_key: None,
-            })
+            let public_key = public_key.ok_or("A public key or secret key is required")?;
+            Self::new_from_public_key(public_key.to_vec())
         }
     }
 
@@ -231,8 +237,8 @@ impl KeypairBehavior for Keypair {
 
     /// Create Keypair obj from secret key
     fn from_secret(secret: &str) -> Result<Self, Box<dyn Error>> {
-        let raw_secret = PrivateKey::from_str(secret).unwrap().0;
-        Keypair::from_raw_ed25519_seed(&raw_secret)
+        let secret = PrivateKey::from_str(secret)?;
+        Self::from_raw_ed25519_seed(&secret.0)
     }
 
     /// Create Keypair obj from given public key
@@ -429,6 +435,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_keypair_constructor_requires_a_key() {
+        assert_eq!(
+            Keypair::new(None, None).unwrap_err().to_string(),
+            "A public key or secret key is required"
+        );
+    }
+
+    #[test]
     fn keypair_constructor_fails_when_secret_key_does_not_match_public_key() {
         let secret = "SD7X7LEHBNMUIKQGKPARG5TDJNBHKC346OUARHGZL5ITC6IJPXHILY36";
         let kp = Keypair::from_secret(secret).unwrap();
@@ -454,18 +468,33 @@ mod tests {
     }
 
     #[test]
-    #[should_panic]
+    fn debug_omits_secret_material() {
+        let signer = Keypair::from_raw_ed25519_seed(&[1; 32]).unwrap();
+        let public_key = signer.public_key();
+        let public_only = Keypair::from_public_key(&public_key).unwrap();
+
+        assert_eq!(
+            format!("{signer:?}"),
+            format!("Keypair {{ public_key: {public_key:?}, can_sign: true }}")
+        );
+        assert_eq!(
+            format!("{public_only:?}"),
+            format!("Keypair {{ public_key: {public_key:?}, can_sign: false }}")
+        );
+    }
+
+    #[test]
     fn test_create_keypair_from_invalid_secret() {
         let invalid_secrets = [
             "hel0",
             "SBWUBZ3SIPLLF5CCXLWUB2Z6UBTYAW34KVXOLRQ5HDAZG4ZY7MHNBWJ1",
             "masterpassphrasemasterpassphrase",
             "gsYRSEQhTffqA9opPepAENCr2WG6z5iBHHubxxbRzWaHf8FBWcu",
+            "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ",
         ];
-        Keypair::from_secret(invalid_secrets[0]).unwrap();
-        Keypair::from_secret(invalid_secrets[1]).unwrap();
-        Keypair::from_secret(invalid_secrets[2]).unwrap();
-        Keypair::from_secret(invalid_secrets[3]).unwrap();
+        for secret in invalid_secrets {
+            assert!(Keypair::from_secret(secret).is_err());
+        }
     }
 
     #[test]

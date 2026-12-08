@@ -164,6 +164,30 @@ Uses `stellar-xdr 30` and `stellar-strkey 1`. `Address` supports muxed contract
 addresses (`W...`) for muxed address parameters. Ledger close-time fields and
 transaction time bounds remain in seconds.
 
+## Liquidity pool and claimable balance Strkeys (SEP-23)
+
+Parse a canonical ID with `str::parse`, use `to_strkey()` to format it, or
+convert it directly to the corresponding XDR type.
+
+```rust
+use stellar_baselib::{
+    claimable_balance_id::ClaimableBalanceId, liquidity_pool_id::LiquidityPoolId,
+    operation::Operation, xdr,
+};
+
+let pool: LiquidityPoolId =
+    "LA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJUPJN".parse().unwrap();
+let balance: ClaimableBalanceId =
+    "BAAD6DBUX6J22DMZOHIEZTEQ64CVCHEDRKWZONFEUL5Q26QD7R76RGR4TU".parse().unwrap();
+
+let pool_xdr: xdr::PoolId = pool.into();
+let claim = Operation::new().claim_claimable_balance(&balance.to_strkey()).unwrap();
+```
+
+Pool deposits and withdrawals, and balance claims and clawbacks, also accept
+their existing 32-byte hexadecimal IDs. Claimable-balance sponsorship
+revocation accepts the `B…` Strkey.
+
 ## Signing and verifying messages (SEP-53)
 
 `Keypair` signs and verifies arbitrary off-chain messages as defined in

@@ -1,13 +1,30 @@
-use core::str;
 use std::str::FromStr;
 
 use crate::address::{Address, AddressTrait};
+use crate::strkey::StrkeyRepr;
 use crate::xdr;
-use stellar_strkey::{Contract, Strkey};
 
 #[derive(Clone, Debug)]
 pub struct Contracts {
     id: Vec<u8>,
+}
+
+impl FromStr for Contracts {
+    type Err = &'static str;
+
+    fn from_str(contract_id: &str) -> Result<Self, Self::Err> {
+        let contract_id = stellar_strkey::Contract::from_str(contract_id)
+            .map_err(|_| "Failed to decode contract ID")?;
+        Ok(Self {
+            id: contract_id.0.to_vec(),
+        })
+    }
+}
+
+impl StrkeyRepr for Contracts {
+    fn to_strkey(&self) -> String {
+        Contracts::to_strkey(self)
+    }
 }
 
 pub trait ContractBehavior {
@@ -34,17 +51,8 @@ pub trait ContractBehavior {
 
 // Implement the trait for the Contracts struct
 impl ContractBehavior for Contracts {
-    fn new(contract_id: &str) -> std::result::Result<Contracts, &'static str> {
-        let contract_id = stellar_strkey::Contract::from_str(contract_id)
-            .map_err(|_| "Failed to decode contract ID")?;
-        /*
-                Strkey::Contract(
-                    Contract::from_str(contract_id).map_err(|_| "Failed to decode contract ID")?,
-                );
-        */
-        Ok(Self {
-            id: contract_id.0.to_vec(),
-        })
+    fn new(contract_id: &str) -> Result<Self, &'static str> {
+        contract_id.parse()
     }
 
     fn call(&self, method: &str, params: Option<Vec<xdr::ScVal>>) -> xdr::Operation {
@@ -64,7 +72,7 @@ impl ContractBehavior for Contracts {
     }
 
     fn contract_id(&self) -> String {
-        format!("{}", stellar_strkey::Contract(self.get_id()))
+        self.to_strkey()
     }
 
     fn to_string(&self) -> String {
@@ -85,6 +93,14 @@ impl ContractBehavior for Contracts {
 }
 
 impl Contracts {
+    /// Returns the canonical SEP-23 `C…` Strkey.
+    pub fn to_strkey(&self) -> String {
+        stellar_strkey::Contract(self.get_id())
+            .to_string()
+            .as_str()
+            .to_owned()
+    }
+
     fn get_id(&self) -> [u8; 32] {
         *self
             .id
