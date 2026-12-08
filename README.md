@@ -169,19 +169,51 @@ transaction time bounds remain in seconds.
 `Keypair` signs and verifies arbitrary off-chain messages as defined in
 [SEP-53](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0053.md),
 matching `Keypair.signMessage` / `Keypair.verifyMessage` in the JS and Java SDKs.
-The message is prefixed with `"Stellar Signed Message:\n"`, hashed with SHA-256
-and signed with ed25519. Strings are signed as UTF-8; byte slices as-is.
+The SDK adds the `"Stellar Signed Message:\n"` prefix, hashes the result with
+SHA-256, and signs the hash with Ed25519. Strings are UTF-8; byte slices are
+used as-is. Pass the original message to both methods. `sign_message` returns
+64 raw signature bytes; encode them as Base64 if the signature is sent as text.
+
+This example uses the `base64` crate and a fixed demo challenge. In an
+application, the service sends a fresh challenge and the signer confirms the
+exact content before signing.
 
 ```rust
+use base64::{engine::general_purpose::STANDARD, Engine};
 use stellar_baselib::keypair::{Keypair, KeypairBehavior};
 
-let signer = Keypair::from_secret("SAKICEVQLYWGSOJS4WW7HZJWAHZVEEBS527LHK5V4MLJALYKICQCJXMW").unwrap();
-let signature = signer.sign_message("Hello, World!").unwrap(); // 64 bytes
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let challenge = "Sign in to example.org\nNonce: 65e9a1f210f342b1842dae412dd9d381\n\
+                     Expires: 2026-12-07T12:05:00Z";
 
-// A service only needs the account's public key to check the claim.
-let verifier = Keypair::from_public_key("GBXFXNDLV4LSWA4VB7YIL5GBD7BVNR22SGBTDKMO2SBZZHDXSKZYCP7L").unwrap();
-assert!(verifier.verify_message("Hello, World!", &signature));
+    // Signer: display the exact text and ask for approval.
+    println!("{challenge}\n\nSign this message? [y/N]");
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    if !answer.trim().eq_ignore_ascii_case("y") {
+        return Ok(());
+    }
+
+    // Public test seed from SEP-53. A real signer uses its own key.
+    let signer = Keypair::from_secret("SAKICEVQLYWGSOJS4WW7HZJWAHZVEEBS527LHK5V4MLJALYKICQCJXMW")?;
+    let signature_base64 = STANDARD.encode(signer.sign_message(challenge)?);
+
+    // Service: verify the received signature against the original challenge and expected key.
+    let verifier = Keypair::from_public_key("GBXFXNDLV4LSWA4VB7YIL5GBD7BVNR22SGBTDKMO2SBZZHDXSKZYCP7L")?;
+    let signature = STANDARD.decode(signature_base64)?;
+    if !verifier.verify_message(challenge, &signature) {
+        return Err("Invalid signature".into());
+    }
+    Ok(())
+}
 ```
+
+For authentication, the service should bind the challenge to the expected
+public key, application and purpose, and include an unpredictable nonce and
+short expiry. Verify against the original challenge kept by the service, reject
+expired challenges, and atomically mark a successfully verified challenge as
+used before granting access. The SEP-53 prefix separates message signing from
+transaction signing; it does not prevent an application-level replay.
 
 A valid signature proves control of the key, not of the account: an account
 with multiple signers, or whose master key weight is 0, is not controlled by
@@ -191,6 +223,15 @@ this key alone.
 
 ```bash
 cargo test
+```
+
+To run the same SEP-53 tests on WebAssembly, install `wasm32-unknown-unknown`
+and use Node.js with a `wasm-bindgen-test-runner` matching the `wasm-bindgen`
+version resolved by Cargo:
+
+```bash
+CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUNNER=wasm-bindgen-test-runner \
+  cargo test --lib --target wasm32-unknown-unknown sep53
 ```
 
 ## Coding Best Practices Used

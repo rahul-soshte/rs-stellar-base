@@ -10,7 +10,7 @@ use crate::xdr::WriteXdr;
 use hex::FromHex;
 use rand_core::TryRngCore;
 use rand_core::{OsRng, RngCore};
-use sha2::Sha512;
+use sha2::{Digest, Sha256};
 use std::str;
 use std::{error::Error, str::FromStr};
 use stellar_strkey::{
@@ -24,10 +24,10 @@ pub const SEP53_MESSAGE_PREFIX: &str = "Stellar Signed Message:\n";
 
 /// Computes the SEP-53 message hash: `SHA-256("Stellar Signed Message:\n" + message)`.
 fn sep53_message_hash(message: &[u8]) -> [u8; 32] {
-    let mut payload = Vec::with_capacity(SEP53_MESSAGE_PREFIX.len() + message.len());
-    payload.extend_from_slice(SEP53_MESSAGE_PREFIX.as_bytes());
-    payload.extend_from_slice(message);
-    Sha256Hasher::hash(payload)
+    let mut hasher = Sha256::new();
+    hasher.update(SEP53_MESSAGE_PREFIX.as_bytes());
+    hasher.update(message);
+    hasher.finalize().into()
 }
 
 #[derive(Debug, Clone)]
@@ -129,7 +129,11 @@ pub trait KeypairBehavior {
     /// The message is prefixed with `"Stellar Signed Message:\n"`, hashed with
     /// SHA-256, and the hash is signed with this keypair's ed25519 secret key.
     /// A `&str` / `String` is signed as its UTF-8 bytes; a byte slice is signed
-    /// as-is. Returns the 64-byte signature.
+    /// as-is. Returns the raw 64-byte signature. Use an agreed encoding such
+    /// as Base64 if you need to send it as text.
+    ///
+    /// When signing on a user's behalf, display or otherwise confirm the
+    /// exact message before calling this method.
     ///
     /// Fails if this keypair has no secret key.
     ///
@@ -152,12 +156,19 @@ pub trait KeypairBehavior {
     /// Verifies a [SEP-53](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0053.md)
     /// signed message against this keypair's public key.
     ///
-    /// `message` must be the original message without the prefix. Returns
-    /// `false` for any invalid signature, including one that is not 64 bytes.
+    /// `message` must be the original message without the prefix, and
+    /// `signature` must be the decoded bytes. Returns `false` for invalid
+    /// signatures, including those that are not 64 bytes.
+    ///
+    /// This verifies a signature only. The caller must enforce any challenge
+    /// expiry and single-use rules.
     fn verify_message<M: AsRef<[u8]>>(&self, message: M, signature: &[u8]) -> bool
     where
         Self: Sized,
     {
+        if signature.len() != 64 {
+            return false;
+        }
         self.verify(&sep53_message_hash(message.as_ref()), signature)
     }
 }
@@ -560,7 +571,8 @@ mod tests {
         ]
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_sign_message_matches_spec() {
         let kp = Keypair::from_secret(SEP53_SEED).unwrap();
         assert_eq!(kp.public_key(), SEP53_ADDRESS);
@@ -569,7 +581,8 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_verify_message_matches_spec() {
         let verifier = Keypair::from_public_key(SEP53_ADDRESS).unwrap();
         for (message, signature) in sep53_cases() {
@@ -577,7 +590,8 @@ mod tests {
         }
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_str_and_bytes_are_equivalent() {
         let kp = Keypair::from_secret(SEP53_SEED).unwrap();
         let from_str = kp.sign_message("こんにちは、世界！").unwrap();
@@ -587,7 +601,8 @@ mod tests {
         assert_eq!(from_string, from_bytes);
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_round_trip_random_keypair() {
         let kp = Keypair::random().unwrap();
         let signature = kp.sign_message(b"\x00\xff binary \x01").unwrap();
@@ -595,7 +610,8 @@ mod tests {
         assert!(kp.verify_message(b"\x00\xff binary \x01", &signature));
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_signature_is_not_raw_message_signature() {
         // The prefix must be applied: a plain ed25519 signature over the message
         // is not a valid SEP-53 signature, and vice versa.
@@ -606,7 +622,8 @@ mod tests {
         assert!(!kp.verify(b"Hello, World!", &sep53));
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_verify_message_rejects_invalid() {
         let verifier = Keypair::from_public_key(SEP53_ADDRESS).unwrap();
         let (message, signature) = sep53_cases().remove(0);
@@ -631,7 +648,16 @@ mod tests {
         assert!(!verifier.verify_message(&message, &too_long));
     }
 
-    #[test]
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+    fn test_sep53_verify_message_rejects_weak_key() {
+        let verifier = Keypair::new_from_public_key(vec![0; 32]).unwrap();
+        let (message, signature) = sep53_cases().remove(0);
+        assert!(!verifier.verify_message(&message, &signature));
+    }
+
+    #[cfg_attr(not(target_arch = "wasm32"), test)]
+    #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
     fn test_sep53_sign_message_requires_secret_key() {
         let verifier = Keypair::from_public_key(SEP53_ADDRESS).unwrap();
         let err = verifier.sign_message("Hello, World!").unwrap_err();
