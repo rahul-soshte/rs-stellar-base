@@ -25,3 +25,23 @@ pub mod restore_footprint;
 pub mod revoke_sponsorship;
 pub mod set_options;
 pub mod set_trustline_flags;
+
+#[cfg(test)]
+mod sep_23_vectors {
+    pub(super) const HASH_HEX: &str =
+        "3f0c34bf93ad0d9971d04ccc90f705511c838aad9734a4a2fb0d7a03fc7fe89a";
+    pub(super) const POOL: &str = "LA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJUPJN";
+    pub(super) const BALANCE: &str = "BAAD6DBUX6J22DMZOHIEZTEQ64CVCHEDRKWZONFEUL5Q26QD7R76RGR4TU";
+
+    const ACCOUNT: &str = "GA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJVSGZ";
+    pub(super) const INVALID_POOL_IDS: [&str; 2] = [
+        "LA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJUPJM", // Bad checksum
+        ACCOUNT,
+    ];
+    pub(super) const INVALID_BALANCE_IDS: [&str; 4] = [
+        "BAAD6DBUX6J22DMZOHIEZTEQ64CVCHEDRKWZONFEUL5Q26QD7R76RGR4TQ", // Bad checksum
+        "BAAD6DBUX6J22DMZOHIEZTEQ64CVCHEDRKWZONFEUL5Q26QD7R76RGR4TV", // Unused trailing bits
+        "BAAT6DBUX6J22DMZOHIEZTEQ64CVCHEDRKWZONFEUL5Q26QD7R76RGXACA", // Unsupported type
+        ACCOUNT,
+    ];
+}

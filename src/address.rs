@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use crate::xdr;
+use crate::{strkey::StrkeyRepr, xdr};
 use stellar_strkey::{
     ed25519::{self, MuxedAccount, PublicKey},
     Contract, MuxedContract, Strkey,
@@ -20,6 +20,19 @@ pub enum AddressType {
 pub struct Address {
     address_type: AddressType,
     key: Vec<u8>,
+}
+
+impl Address {
+    /// Returns the canonical SEP-23 address Strkey.
+    pub fn to_strkey(&self) -> String {
+        AddressTrait::to_string(self)
+    }
+}
+
+impl StrkeyRepr for Address {
+    fn to_strkey(&self) -> String {
+        Address::to_strkey(self)
+    }
 }
 
 pub trait AddressTrait {
@@ -75,11 +88,10 @@ pub trait AddressTrait {
     fn to_buffer(&self) -> Vec<u8>;
 }
 
-impl AddressTrait for Address {
-    fn new(address: &str) -> Result<Self, &'static str>
-    where
-        Self: Sized,
-    {
+impl FromStr for Address {
+    type Err = &'static str;
+
+    fn from_str(address: &str) -> Result<Self, Self::Err> {
         let value = match stellar_strkey::Strkey::from_string(address) {
             Ok(Strkey::PublicKeyEd25519(public_key)) => {
                 (AddressType::Account, public_key.0.to_vec())
@@ -106,6 +118,13 @@ impl AddressTrait for Address {
             key: value.1,
         })
     }
+}
+
+impl AddressTrait for Address {
+    fn new(address: &str) -> Result<Self, &'static str> {
+        address.parse()
+    }
+
     fn from_string(address: &str) -> Result<Self, &'static str>
     where
         Self: Sized,
@@ -117,7 +136,8 @@ impl AddressTrait for Address {
     where
         Self: Sized,
     {
-        let acc = Strkey::PublicKeyEd25519(PublicKey::from_payload(buffer).unwrap()).to_string();
+        let public_key = PublicKey::from_payload(buffer).map_err(|_| "Invalid account payload")?;
+        let acc = Strkey::PublicKeyEd25519(public_key).to_string();
         Self::new(&acc)
     }
 
@@ -125,8 +145,9 @@ impl AddressTrait for Address {
     where
         Self: Sized,
     {
-        let acc =
-            Strkey::MuxedAccountEd25519(MuxedAccount::from_payload(buffer).unwrap()).to_string();
+        let muxed_account =
+            MuxedAccount::from_payload(buffer).map_err(|_| "Invalid muxed account payload")?;
+        let acc = Strkey::MuxedAccountEd25519(muxed_account).to_string();
         Self::new(&acc)
     }
 
@@ -134,12 +155,8 @@ impl AddressTrait for Address {
     where
         Self: Sized,
     {
-        Self::new(
-            &Strkey::Contract(Contract(
-                buffer.try_into().expect("Slice is not 32 bytes long"),
-            ))
-            .to_string(),
-        )
+        let contract_id = buffer.try_into().map_err(|_| "Invalid contract payload")?;
+        Self::new(&Strkey::Contract(Contract(contract_id)).to_string())
     }
 
     fn muxed_contract(buffer: &[u8]) -> Result<Self, &'static str> {
@@ -155,11 +172,10 @@ impl AddressTrait for Address {
     where
         Self: Sized,
     {
-        let address_sc_val = match sc_val {
-            xdr::ScVal::Address(sc_address) => sc_address,
-            _ => panic!("Invalid Type"),
-        };
-        Self::from_sc_address(address_sc_val)
+        match sc_val {
+            xdr::ScVal::Address(sc_address) => Self::from_sc_address(sc_address),
+            _ => Err("Expected an address ScVal"),
+        }
     }
 
     fn from_sc_address(sc_address: &xdr::ScAddress) -> Result<Self, &'static str>
@@ -333,8 +349,17 @@ mod tests {
     }
 
     #[test]
-    fn test_muxed_contract_invalid_buffer() {
-        assert!(Address::muxed_contract(&[0; 39]).is_err());
+    fn test_address_constructors_reject_invalid_payload_lengths() {
+        for size in [0, 31, 33] {
+            let payload = vec![0; size];
+            assert!(Address::account(&payload).is_err());
+            assert!(Address::contract(&payload).is_err());
+        }
+        for size in [0, 39, 41] {
+            let payload = vec![0; size];
+            assert!(Address::muxed_account(&payload).is_err());
+            assert!(Address::muxed_contract(&payload).is_err());
+        }
     }
 
     #[test]
@@ -443,6 +468,14 @@ mod tests {
 
         // Check that the toString() matches the original account
         assert_eq!(account.to_string(), ACCOUNT);
+    }
+
+    #[test]
+    fn rejects_non_address_sc_val() {
+        assert_eq!(
+            Address::from_sc_val(&xdr::ScVal::U32(42)),
+            Err("Expected an address ScVal")
+        );
     }
 
     #[test]

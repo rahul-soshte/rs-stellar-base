@@ -1,4 +1,5 @@
 use crate::{
+    liquidity_pool_id::{LiquidityPoolId, LiquidityPoolIdBehavior},
     operation::{self, Operation},
     xdr,
 };
@@ -10,6 +11,8 @@ impl Operation {
     /// The `min_amount_a` and `min_amount_b` parameters can be used to control a percentage of slippage
     /// from the "spot price" on the pool.
     ///
+    /// `pool_id` is an `L…` Strkey or a 32-byte hexadecimal hash.
+    ///
     /// Threshold: Medium
     pub fn liquidity_pool_withdraw(
         &self,
@@ -18,11 +21,9 @@ impl Operation {
         min_amount_a: i64,
         min_amount_b: i64,
     ) -> Result<xdr::Operation, operation::Error> {
-        //
-        let mut h = [0; 32];
-        hex::decode_to_slice(pool_id, &mut h)
-            .map_err(|_| operation::Error::InvalidField("pool_id".into()))?;
-        let liquidity_pool_id = xdr::PoolId(xdr::Hash(h));
+        let liquidity_pool_id = LiquidityPoolId::new(pool_id)
+            .map_err(|_| operation::Error::InvalidField("pool_id".into()))?
+            .into();
 
         if amount < 0 {
             return Err(operation::Error::InvalidAmount(amount));
@@ -50,9 +51,32 @@ impl Operation {
 #[cfg(test)]
 mod tests {
     use crate::{
+        op_list::sep_23_vectors::{HASH_HEX, INVALID_POOL_IDS, POOL},
         operation::{self, Operation},
-        xdr,
+        xdr::{self, WriteXdr},
     };
+
+    #[test]
+    fn pool_strkey_matches_legacy_hex_xdr() {
+        let operation = Operation::new();
+        let withdraw = |id: &str| operation.liquidity_pool_withdraw(id, 10, 1, 2);
+        let canonical = withdraw(POOL).unwrap().to_xdr(xdr::Limits::none()).unwrap();
+
+        for hex in [HASH_HEX, &HASH_HEX.to_ascii_uppercase()] {
+            let legacy = withdraw(hex).unwrap().to_xdr(xdr::Limits::none()).unwrap();
+            assert_eq!(canonical, legacy);
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_pool_strkeys() {
+        for id in INVALID_POOL_IDS {
+            assert_eq!(
+                Operation::new().liquidity_pool_withdraw(id, 10, 1, 2),
+                Err(operation::Error::InvalidField("pool_id".into()))
+            );
+        }
+    }
 
     #[test]
     fn test_lp_withdraw() {

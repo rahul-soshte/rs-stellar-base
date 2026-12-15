@@ -29,6 +29,16 @@ impl LiquidityPoolBehavior for LiquidityPool {
         liquidity_pool_type: &str,
         liquidity_pool_parameters: xdr::LiquidityPoolParameters,
     ) -> Result<Vec<u8>, Box<dyn Error>> {
+        Self::hash_pool_parameters(liquidity_pool_type, liquidity_pool_parameters)
+            .map(|hash| hash.to_vec())
+    }
+}
+
+impl LiquidityPool {
+    pub(crate) fn hash_pool_parameters(
+        liquidity_pool_type: &str,
+        liquidity_pool_parameters: xdr::LiquidityPoolParameters,
+    ) -> Result<[u8; 32], Box<dyn Error>> {
         if liquidity_pool_type != "constant_product" {
             return Err(Box::new(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
@@ -70,6 +80,6 @@ impl LiquidityPoolBehavior for LiquidityPool {
         payload.extend(lp_type_data.unwrap());
         payload.extend(lp_params_data.unwrap());
 
-        Ok(Sha256Hasher::hash(payload).to_vec())
+        Ok(Sha256Hasher::hash(payload))
     }
 }
