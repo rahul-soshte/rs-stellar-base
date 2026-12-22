@@ -23,29 +23,32 @@ pub fn generate(secret_key: &[u8]) -> [u8; 32] {
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 mod signing_impl {
+    use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+
     pub fn generate(secret_key: &[u8]) -> [u8; 32] {
-        let secret_key_u8: &[u8; 32] = secret_key.try_into().unwrap();
-        let nacl_keys = nacl::sign::generate_keypair(secret_key_u8);
-        nacl_keys.pkey
+        let seed = secret_key
+            .try_into()
+            .expect("Ed25519 seeds must be 32 bytes");
+        SigningKey::from_bytes(seed).verifying_key().to_bytes()
     }
 
     pub fn sign(data: &[u8], secret_key: &[u8]) -> [u8; 64] {
-        let mut data_u8 = data;
-        let mut secret_key_u8 = secret_key;
-        let signed_msg = nacl::sign::signature(&mut data_u8, &mut secret_key_u8).unwrap();
-        let mut signature = [0u8; 64];
-
-        for i in 0..signed_msg.len() {
-            signature[i] = signed_msg[i];
-        }
-        signature
+        let keypair = secret_key
+            .try_into()
+            .expect("Ed25519 keypairs must be 64 bytes");
+        let signing_key = SigningKey::from_keypair_bytes(keypair)
+            .expect("Ed25519 keypair public key must match its seed");
+        signing_key.sign(data).to_bytes()
     }
 
     pub fn verify(data: &[u8], signature: &[u8], public_key: &[u8]) -> bool {
-        let data_u8 = data;
-        let signature_u8 = signature;
-        let public_key_u8 = public_key;
-        nacl::sign::verify(data_u8, signature_u8, public_key_u8).unwrap()
+        let (Ok(public_key), Ok(signature)) =
+            (public_key.try_into(), Signature::from_slice(signature))
+        else {
+            return false;
+        };
+        VerifyingKey::from_bytes(public_key)
+            .is_ok_and(|key| key.verify_strict(data, &signature).is_ok())
     }
 }
 
